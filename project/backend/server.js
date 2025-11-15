@@ -21,19 +21,36 @@ app.use(limiter);
 
 // Database connection
 const { Pool } = require('pg');
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
-});
+let pool = null;
 
-// Test database connection
-pool.query('SELECT NOW()', (err, res) => {
-  if (err) {
-    console.error('Database connection failed:', err);
-  } else {
-    console.log('Database connected successfully');
+// Only create pool if DATABASE_URL is valid
+if (process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('username:password')) {
+  try {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+    });
+
+    // Test database connection (non-blocking)
+    pool.query('SELECT NOW()', (err, res) => {
+      if (err) {
+        console.error('⚠️  Database connection failed:', err.message);
+        console.log('⚠️  Server will start but database features will not work');
+      } else {
+        console.log('✅ Database connected successfully');
+      }
+    });
+  } catch (err) {
+    console.error('⚠️  Database pool creation failed:', err.message);
+    console.log('⚠️  Server will start but database features will not work');
   }
-});
+} else {
+  console.log('⚠️  DATABASE_URL not configured. Server will start but database features will not work.');
+  console.log('⚠️  Please configure DATABASE_URL in backend/.env file');
+}
+
+// Export pool for use in routes (routes should handle null pool)
+module.exports.pool = pool;
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
